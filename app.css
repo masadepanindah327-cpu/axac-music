@@ -1,0 +1,8 @@
+:root[data-theme=terang]{color-scheme:light;--bg:#fff;--fg:#141414;--mut:#5c5c5c;--line:#ddd;--acc:#1d5fd1;--on:#fff}
+:root[data-theme=mawar]{color-scheme:light;--bg:#fbeff1;--fg:#2a1418;--mut:#7a545c;--line:#e8cbd1;--acc:#b32650;--on:#fff}
+:root[data-theme=mint]{color-scheme:light;--bg:#edf7f2;--fg:#10231b;--mut:#4d6a5d;--line:#c6e0d3;--acc:#0b7a53;--on:#fff}
+:root[data-theme=senja]{--bg:#1c0f14;--fg:#fbeee8;--mut:#bfa09a;--line:#47282f;--acc:#ff9f6b;--on:#2a0d05}
+:root[data-theme=kopi]{--bg:#191310;--fg:#f1e7dc;--mut:#ac9a89;--line:#3c2f27;--acc:#d3a06c;--on:#201206}
+:root[data-theme=neon]{--bg:#09090f;--fg:#f2f2ff;--mut:#9c9cba;--line:#2a2a44;--acc:#5df2a5;--on:#04160c}
+:is([data-theme=kertas],[data-theme=terang],[data-theme=mawar],[data-theme=mint]) :is(#list li,#chips button,#xtra button,.shelf h2 button,.queue button){background:#0000000d}
+#install{width:100%;margin:6px 0}
