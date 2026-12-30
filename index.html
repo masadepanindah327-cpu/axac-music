@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Axac Musik</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f1ea;--fg:#191714;--mut:#655e53;--line:#d3ccbe;--acc:#a63c10;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#121110;--fg:#efebe3;--mut:#a59e92;--line:#34302a;--acc:#f28c5c;--on:#121110}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px 16px 48px}footer{position:sticky;bottom:0;background:var(--bg);border-top:2px solid var(--fg);padding:8px 16px calc(8px + env(safe-area-inset-bottom))}footer>div{max-width:608px;margin:auto}
+h1{font-size:2rem;margin:8px 0;letter-spacing:-.03em}
+button,input,select,.file{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:8px 12px}button,.file{cursor:pointer}
+:focus-visible,.file:focus-within{outline:2px solid var(--acc)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.row input[type=search],.row input[type=text]{flex:1;min-width:0}
+nav button{border:0;border-bottom:3px solid transparent;border-radius:0}nav [aria-current]{border-color:var(--acc);font-weight:700}
+ul{list-style:none;padding:0;margin:12px 0}li{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:4px 0}
+li .s{flex:1;min-width:0;display:flex;gap:12px;align-items:center;text-align:left;border:0;padding:4px 0}li img{width:56px;height:56px;object-fit:cover;border-radius:6px}li span{min-width:0;overflow:hidden}li b,li small,#now{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}small,#msg{color:var(--mut)}li select{width:64px}
+#play{background:var(--acc);color:var(--on);border-color:var(--acc);min-width:88px}#seek{width:100%;accent-color:var(--acc)}
+#ytbox{height:200px;margin-bottom:8px}
+#lyr p{font-size:1.4rem;line-height:1.4;color:var(--mut);margin:14px 0}#lyr p.on{color:var(--fg);font-weight:700}
+.sr{position:absolute;opacity:0;width:1px;height:1px}[hidden]{display:none!important}
+</style></head><body>
+<main>
+<h1>Axac Musik</h1>
+<nav class="row"><button data-v="home">Beranda</button><button data-v="find">Cari</button><button data-v="lib">Koleksi</button><button data-v="lyr">Lirik</button></nav>
+<form class="row" id="f" hidden><input type="search" id="q" placeholder="Judul, artis, atau link YouTube" aria-label="Cari lagu"><button>Cari</button></form>
+<div id="libbar" hidden><div class="row"><label class="file">Tambah file<input class="sr" type="file" id="file" accept="audio/*,.opus,.flac" multiple></label><select id="pl" aria-label="Pilih playlist"></select></div><div class="row"><input type="text" id="pn" placeholder="Nama playlist baru" aria-label="Nama playlist baru"><button id="pa">Buat</button></div>
+<details><summary>Equalizer (hanya untuk file sendiri)</summary><div class="row"><label>Bass <input type="range" data-eq="0" min="-12" max="12" value="0"></label><label>Vokal <input type="range" data-eq="1" min="-12" max="12" value="0"></label><label>Treble <input type="range" data-eq="2" min="-12" max="12" value="0"></label></div></details></div>
+<p id="msg" role="status"></p>
+<ul id="list"></ul>
+<div id="lyrbar" class="row" hidden><button id="early">Lirik lebih cepat</button><button id="late">Lirik lebih lambat</button></div>
+<div id="lyr" hidden></div>
+</main>
+<footer><div>
+<div id="ytbox" hidden><div id="yt"></div></div>
+<b id="now">Pilih lagu untuk mulai</b>
+<input type="range" id="seek" min="0" max="1000" value="0" aria-label="Posisi lagu">
+<div class="row"><button id="prev">Sebelumnya</button><button id="play">Putar</button><button id="next">Berikutnya</button><button id="shuf" aria-pressed="false">Acak: mati</button></div>
+</div></footer>
+<audio id="a"></audio>
+<script>
+const $=i=>document.getElementById(i),a=$('a');
+let view='home',home=[],found=[],files=[],pls=[],queue=[],cur=null,yt=null,ytReady=false,shuf=false,lines=[],off=0,url='',db=null,ac=null,bands=[],seq=0;
+try{pls=JSON.parse(localStorage.getItem('pl'))||[]}catch(e){}
+const save=()=>{try{localStorage.setItem('pl',JSON.stringify(pls))}catch(e){say('Playlist tidak bisa disimpan di browser ini.')}};
+const say=t=>$('msg').textContent=t;
+const dec=s=>new DOMParser().parseFromString(s,'text/html').body.textContent;
+const key=s=>s.yt||s.id;
+function items(){if(view==='home')return home;if(view==='find')return found;const p=pls[$('pl').value];return p?p.songs.map(x=>x.yt?x:files.find(f=>f.id===x.id)).filter(Boolean):files}
+function draw(){
+  document.querySelectorAll('nav button').forEach(b=>b.toggleAttribute('aria-current',b.dataset.v===view));
+  $('f').hidden=view!=='find';$('libbar').hidden=view!=='lib';$('lyr').hidden=$('lyrbar').hidden=view!=='lyr';$('list').hidden=view==='lyr';
+  const list=view==='lyr'?[]:items();
+  $('list').replaceChildren(...list.map(s=>{
+    const li=document.createElement('li'),b=document.createElement('button'),w=document.createElement('span'),t=document.createElement('b'),m=document.createElement('small');
+    b.className='s';if(s.img){const i=new Image();i.src=s.img;i.alt='';b.append(i)}
+    t.textContent=s.t;m.textContent=s.a||'File di perangkat';w.append(t,m);b.append(w);b.onclick=()=>{queue=list;load(s)};li.append(b);
+    const sel=document.createElement('select');sel.setAttribute('aria-label','Atur '+s.t);sel.add(new Option('+',''));
+    pls.forEach((p,i)=>sel.add(new Option('Ke '+p.name,i)));
+    if(view==='lib'&&pls[$('pl').value])sel.add(new Option('Keluarkan dari playlist','out'));
+    if(view==='lib'&&!s.yt)sel.add(new Option('Hapus file','del'));
+    sel.onchange=()=>{const v=sel.value;
+      if(v==='del'){files=files.filter(f=>f!==s);if(db)db.transaction('s','readwrite').objectStore('s').delete(s.id)}
+      else if(v==='out'){const p=pls[$('pl').value];p.songs=p.songs.filter(x=>key(x)!==key(s));save()}
+      else if(v!==''){const p=pls[v];if(!p.songs.some(x=>key(x)===key(s))){p.songs.push(s.yt?s:{id:s.id});save()}}
+      draw()};
+    if(sel.length>1)li.append(sel);return li}));
+}
+function options(v){$('pl').replaceChildren(new Option('Semua file',''),...pls.map((p,i)=>new Option(p.name,i)));$('pl').value=v}
+async function api(q){
+  say('Memuat…');
+  try{const r=await fetch('/api/yt'+(q?'?q='+encodeURIComponent(q):''));
+    if(r.status===503){say('Pencarian dan tren belum aktif: YT_API_KEY belum diisi di Vercel. Sementara, tempel link YouTube di tab Cari.');return []}
+    if(!r.ok)throw 0;const d=await r.json();say(d.length?'':'Tidak ada hasil.');return d.map(s=>({...s,t:dec(s.t)}))}
+  catch(e){say('Gagal memuat dari YouTube. Coba lagi nanti; kuota harian bisa habis.');return []}
+}
+function stopAll(){a.pause();if(ytReady)yt.stopVideo()}
+function load(s){
+  stopAll();cur=s;$('now').textContent=s.t;$('seek').value=0;
+  $('ytbox').hidden=!s.yt;
+  if(s.yt){if(!ytReady)return say('Pemutar YouTube belum siap. Tekan lagunya lagi.');yt.loadVideoById(s.yt)}
+  else{eq();URL.revokeObjectURL(url);url=URL.createObjectURL(s.blob);a.src=url;a.play().catch(()=>say('File ini tidak bisa diputar di browser ini.'))}
+  lyrics(s);
+}
+async function lyrics(s){
+  const n=++seq;lines=[];off=0;$('lyr').textContent='Mencari lirik…';
+  const q=(s.t+(s.yt&&!s.t.includes('-')?' '+(s.a||''):'')).replace(/\(.*?\)|\[.*?\]|\|.*|official|lyrics?|video|audio|- topic/gi,' ').replace(/[-_]/g,' ').replace(/\s+/g,' ').trim();
+  try{const d=await(await fetch('https://lrclib.net/api/search?q='+encodeURIComponent(q))).json();
+    if(n!==seq)return;
+    const h=d.find(x=>x.syncedLyrics)||d.find(x=>x.plainLyrics);
+    if(!h)return $('lyr').textContent='Lirik belum tersedia untuk lagu ini.';
+    $('lyr').replaceChildren(...(h.syncedLyrics||h.plainLyrics).split('\n').map(l=>{const m=l.match(/^\[(\d+):([\d.]+)\](.*)/),p=document.createElement('p');p.textContent=m?m[3].trim()||'…':l;if(m)lines.push([+m[1]*60+ +m[2],p]);return p}))}
+  catch(e){if(n===seq)$('lyr').textContent='Lirik gagal dimuat. Periksa koneksi.'}
+}
+const time=()=>cur&&cur.yt?(ytReady?yt.getCurrentTime():0):a.currentTime;
+const dur=()=>cur&&cur.yt?(ytReady?yt.getDuration():0):a.duration;
+let last=null;
+setInterval(()=>{if(!cur)return;const t=time(),d=dur();if(d&&document.activeElement!==$('seek'))$('seek').value=t/d*1000;
+  let on=null;for(const [s,p] of lines)if(s+off<=t)on=p;
+  if(on!==last){if(last)last.classList.remove('on');if(on){on.classList.add('on');if(view==='lyr')on.scrollIntoView({block:'center'})}last=on}},300);
+function step(d){if(!queue.length)return;let i=queue.indexOf(cur);i=shuf&&queue.length>1?(i+1+Math.floor(Math.random()*(queue.length-1)))%queue.length:(i+d+queue.length)%queue.length;load(queue[i])}
+function eq(){
+  if(ac){ac.resume();return}
+  try{ac=new AudioContext();let n=ac.createMediaElementSource(a);
+    bands=[['lowshelf',120],['peaking',1500],['highshelf',6000]].map(([type,f])=>{const b=ac.createBiquadFilter();b.type=type;b.frequency.value=f;n.connect(b);n=b;return b});
+    n.connect(ac.destination);document.querySelectorAll('[data-eq]').forEach(r=>bands[r.dataset.eq].gain.value=r.value)}catch(e){}
+}
+document.querySelectorAll('[data-eq]').forEach(r=>r.oninput=()=>{if(bands.length)bands[r.dataset.eq].gain.value=r.value});
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{view=b.dataset.v;say('');draw()});
+$('f').onsubmit=async e=>{e.preventDefault();const q=$('q').value.trim();if(!q)return;
+  const m=q.match(/(?:youtu\.be\/|[?&]v=|shorts\/)([\w-]{11})/);
+  if(m){const s={yt:m[1],t:'Video YouTube',a:'YouTube'};found=[s];queue=found;draw();load(s)}else{found=await api(q);draw()}};
+$('play').onclick=()=>{if(!cur){queue=items();return step(1)}
+  if(cur.yt){if(ytReady)yt.getPlayerState()===1?yt.pauseVideo():yt.playVideo()}else a.paused?a.play():a.pause()};
+$('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1);
+$('shuf').onclick=()=>{shuf=!shuf;$('shuf').setAttribute('aria-pressed',shuf);$('shuf').textContent='Acak: '+(shuf?'nyala':'mati')};
+$('seek').oninput=()=>{const d=dur();if(!d)return;const t=$('seek').value/1000*d;if(cur.yt)yt.seekTo(t,true);else a.currentTime=t};
+$('early').onclick=()=>off-=.5;$('late').onclick=()=>off+=.5;
+a.onplay=()=>$('play').textContent='Jeda';a.onpause=()=>$('play').textContent='Putar';a.onended=()=>step(1);
+$('pl').onchange=draw;
+$('pa').onclick=()=>{const name=$('pn').value.trim();if(!name)return say('Isi nama playlist dulu.');pls.push({name,songs:[]});save();$('pn').value='';options(pls.length-1);draw()};
+$('file').onchange=e=>{for(const f of e.target.files){const s={id:Date.now()+'-'+Math.random(),t:f.name.replace(/\.[^.]+$/,''),blob:f};files.push(s);
+  const p=pls[$('pl').value];if(p){p.songs.push({id:s.id});save()}
+  try{db.transaction('s','readwrite').objectStore('s').put(s).onerror=()=>say('Penyimpanan penuh. File hanya ada selama halaman terbuka.')}catch(x){say('File hanya ada selama halaman terbuka.')}}
+  e.target.value='';draw()};
+window.onYouTubeIframeAPIReady=()=>{yt=new YT.Player('yt',{width:'100%',height:'200',playerVars:{playsinline:1},events:{
+  onReady:()=>ytReady=true,
+  onStateChange:e=>{if(!cur||!cur.yt)return;$('play').textContent=e.data===1?'Jeda':'Putar';
+    if(e.data===1&&cur.t==='Video YouTube'){const v=yt.getVideoData();cur.t=v.title;cur.a=v.author;$('now').textContent=cur.t;lyrics(cur);draw()}
+    if(e.data===0)step(1)},
+  onError:()=>say('Video ini tidak boleh diputar di luar YouTube. Pilih versi lain.')}})};
+try{const r=indexedDB.open('axac-musik',1);r.onupgradeneeded=()=>r.result.createObjectStore('s',{keyPath:'id'});r.onsuccess=()=>{db=r.result;const g=db.transaction('s').objectStore('s').getAll();g.onsuccess=()=>{files=g.result.concat(files);draw()}}}catch(e){}
+options('');draw();api().then(d=>{home=d;draw()});
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body></html>
