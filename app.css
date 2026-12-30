@@ -6,3 +6,4 @@
 :root[data-theme=neon]{--bg:#09090f;--fg:#f2f2ff;--mut:#9c9cba;--line:#2a2a44;--acc:#5df2a5;--on:#04160c}
 :is([data-theme=kertas],[data-theme=terang],[data-theme=mawar],[data-theme=mint]) :is(#list li,#chips button,#xtra button,.shelf h2 button,.queue button){background:#0000000d}
 #install{width:100%;margin:6px 0}
+@media(max-width:899px){body:not(.open) #seek+small{display:none!important}}
